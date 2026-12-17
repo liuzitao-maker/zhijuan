@@ -17,7 +17,8 @@ export default function Library() {
 
   useEffect(load, [])
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, title: string) => {
+    if (!window.confirm(`确定删除试卷「${title}」吗？删除后不可恢复。`)) return
     await deletePaper(id).catch(() => {})
     load()
   }
@@ -79,7 +80,7 @@ export default function Library() {
                 <button
                   className="btn btn-ghost"
                   style={{ padding: '4px 8px', fontSize: 12 }}
-                  onClick={() => handleDelete(paper.id)}
+                  onClick={() => handleDelete(paper.id, paper.title)}
                 >
                   删除
                 </button>

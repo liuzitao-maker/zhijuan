@@ -111,8 +111,75 @@ export interface Attempt {
 export interface Overview {
   paperCount: number
   attemptCount: number
+  mistakeCount: number
   averageAccuracy: number
   knowledge: KnowledgeStat[]
+}
+
+export interface MistakeReviewState {
+  state: 'due' | 'cooling' | 'mastered'
+  mastered: boolean
+  streak: number
+  retention: number
+  priority: number
+  intervalHours: number
+  elapsedHours: number
+  overdueHours: number
+  dueAt: string | null
+  reason: string
+}
+
+export interface MistakeItem {
+  id: string
+  key: string
+  paperId: string
+  paperTitle: string
+  subject: string
+  questionId: string
+  knowledgePoint: string
+  question: Question
+  wrongCount: number
+  correctStreak: number
+  mastered: boolean
+  masteredAt: string | null
+  firstWrongAt: string
+  lastWrongAt: string
+  lastPracticedAt: string | null
+  practiceCount: number
+  review: MistakeReviewState
+}
+
+export interface MistakeRecommendation {
+  knowledgePoint: string
+  dueCount: number
+  pendingCount: number
+  priority: number
+  reason: string
+}
+
+export interface MistakeOverview {
+  items: MistakeItem[]
+  mastered: MistakeItem[]
+  stats: { pending: number; due: number; cooling: number; mastered: number }
+  recommendations: MistakeRecommendation[]
+  generatedAt: string
+}
+
+export interface PracticeItem {
+  id: string
+  knowledgePoint: string
+  wrongCount: number
+  correctStreak: number
+  review: MistakeReviewState
+  question: Question
+}
+
+export interface MistakePracticeResult extends GradeResult {
+  itemId: string
+  correctStreak: number
+  mastered: boolean
+  wrongCount: number
+  pending?: boolean
 }
 
 export interface Health {
@@ -149,6 +216,30 @@ export const deletePaper = (id: string) =>
   request<{ removed: boolean }>(`/api/papers/${id}`, { method: 'DELETE' })
 
 export const getOverview = () => request<Overview>('/api/overview')
+
+// ── 错题本 ──────────────────────────────────────────────────────────
+export const getMistakes = () => request<MistakeOverview>('/api/mistakes')
+
+export interface MistakePracticePayload {
+  mode?: 'recommended' | 'all' | 'knowledgePoint' | 'item'
+  knowledgePoint?: string
+  itemId?: string
+  limit?: number
+}
+
+export const startMistakePractice = (payload: MistakePracticePayload) =>
+  request<{ items: PracticeItem[] }>('/api/mistakes/practice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+
+export const submitMistakePractice = (answers: Array<{ itemId: string; answer: unknown }>) =>
+  request<{ results: MistakePracticeResult[] }>('/api/mistakes/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ answers }),
+  })
 
 export const getAttempt = (id: string) => request<{ attempt: Attempt }>(`/api/attempts/${id}`)
 

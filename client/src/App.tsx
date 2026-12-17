@@ -4,6 +4,7 @@ import { getHealth, type Health } from './lib/api'
 import Home from './pages/Home'
 import Generate from './pages/Generate'
 import Library from './pages/Library'
+import Mistakes from './pages/Mistakes'
 import PaperDetail from './pages/PaperDetail'
 import Report from './pages/Report'
 
@@ -11,6 +12,7 @@ const NAV = [
   { to: '/', label: '工作台', end: true },
   { to: '/generate', label: '新建试卷' },
   { to: '/library', label: '试卷库' },
+  { to: '/mistakes', label: '错题本' },
 ]
 
 export default function App() {
@@ -67,6 +69,7 @@ export default function App() {
             <Route path="/" element={<Home />} />
             <Route path="/generate" element={<Generate />} />
             <Route path="/library" element={<Library />} />
+            <Route path="/mistakes" element={<Mistakes />} />
             <Route path="/papers/:id" element={<PaperDetail />} />
             <Route path="/reports/:id" element={<Report />} />
           </Routes>

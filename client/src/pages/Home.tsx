@@ -74,6 +74,14 @@ export default function Home() {
           </div>
           <div className="stat-foot">含客观题自动判分</div>
         </div>
+        <Link className="card stat stat-link" to="/mistakes" style={{ textDecoration: 'none' }}>
+          <div className="stat-label">待巩固错题</div>
+          <div className="stat-value">
+            {overview?.mistakeCount ?? 0}
+            <small>题</small>
+          </div>
+          <div className="stat-foot">按遗忘曲线调度复习 →</div>
+        </Link>
         <div className="card stat">
           <div className="stat-label">平均正确率</div>
           <div className="stat-value">
