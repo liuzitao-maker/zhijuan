@@ -42,7 +42,8 @@ export async function recordMistakesFromAttempt(paper, attempt) {
 
   const list = await store.listMistakes()
   const byKey = new Map(list.map((item) => [item.key, item]))
-  const now = new Date().toISOString()
+  // 用作答发生的时间作为"做错时间"：既贴合正常提交，也让历史回填的冷却/到期状态正确
+  const now = attempt?.createdAt ?? new Date().toISOString()
   let changed = 0
 
   for (const result of results) {
