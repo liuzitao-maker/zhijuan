@@ -5,11 +5,14 @@ import { config, hasApiKey, ROOT } from './env.js'
 import { gradeObjective, gradePaper, gradeSubjective } from './grading.js'
 import {
   applyPracticeResults,
+  applyVariantResult,
   buildPractice,
   ensureMistakesBackfilled,
   listMistakesOverview,
   recordMistakesFromAttempt,
+  saveVariant,
 } from './mistakes.js'
+import { buildVariantSpec, isVariantPassed } from './variant-policy.js'
 import { runGenerationPipeline } from './pipeline.js'
 import { store } from './store.js'
 import { TYPE_LABELS, DIFFICULTY_LABELS } from './paper-schema.js'
@@ -248,6 +251,74 @@ app.post('/api/mistakes/submit', async (req, res) => {
   } catch (error) {
     console.error('[mistakes] submit failed:', error)
     res.status(500).json({ error: error?.message ?? '提交重练失败' })
+  }
+})
+
+// ── 错题本 · 同类题巩固（知识点验证）──────────────────────────────────
+app.post('/api/mistakes/variants', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(400).json({
+      error: '尚未配置 API Key，无法生成同类题。原题重练仍可使用。',
+      code: 'no_api_key',
+    })
+  }
+  try {
+    const { itemId, force } = req.body ?? {}
+    const list = await store.listMistakes()
+    const item = list.find((entry) => entry.id === String(itemId ?? ''))
+    if (!item) return res.status(404).json({ error: '错题不存在' })
+    if (item.mastered) return res.status(409).json({ error: '这道题已掌握，无需再做同类题' })
+
+    if (!force && item.variant?.questions?.length) {
+      return res.json({ item, cached: true, reviewPassed: item.variant.reviewPassed, rounds: item.variant.rounds ?? 1 })
+    }
+
+    const spec = buildVariantSpec(item)
+    const { paper, review, rounds } = await runGenerationPipeline(spec, { emit: () => {} })
+    const totalPoints = paper.questions.reduce((sum, question) => sum + question.points, 0)
+    const saved = await saveVariant(item.id, {
+      questions: paper.questions,
+      reviewPassed: review.passed,
+      rounds,
+      totalPoints,
+    })
+    res.json({ item: saved, cached: false, reviewPassed: review.passed, rounds })
+  } catch (error) {
+    console.error('[mistakes] variant generation failed:', error)
+    res.status(500).json({ error: error?.message ?? '同类题生成失败，请重试' })
+  }
+})
+
+app.post('/api/mistakes/variants/submit', async (req, res) => {
+  try {
+    const { itemId, answers } = req.body ?? {}
+    const list = await store.listMistakes()
+    const item = list.find((entry) => entry.id === String(itemId ?? ''))
+    if (!item) return res.status(404).json({ error: '错题不存在' })
+    if (item.mastered) return res.status(409).json({ error: '这道题已掌握，无需再做同类题' })
+    if (!item.variant?.questions?.length) return res.status(400).json({ error: '请先生成同类题' })
+
+    const paper = {
+      title: `${item.knowledgePoint} · 同类题巩固`,
+      subject: item.subject,
+      questions: item.variant.questions,
+    }
+    const answerList = Array.isArray(answers) ? answers : []
+    const answerMap = new Map(answerList.map((answer) => [String(answer.questionId ?? ''), answer.answer ?? '']))
+
+    const objective = gradeObjective(paper, answerMap)
+    const subjective = await gradeSubjective(paper, answerMap, {})
+    const graded = [...objective, ...subjective]
+    const totalPoints = paper.questions.reduce((sum, question) => sum + question.points, 0)
+    const score = Number(graded.reduce((sum, result) => sum + result.score, 0).toFixed(1))
+    const accuracy = totalPoints ? Number(((score / totalPoints) * 100).toFixed(1)) : 0
+    const passed = isVariantPassed(score, totalPoints)
+
+    const updated = await applyVariantResult(item.id, { score, totalPoints, accuracy, passed })
+    res.json({ passed, score, totalPoints, accuracy, results: graded, item: updated })
+  } catch (error) {
+    console.error('[mistakes] variant submit failed:', error)
+    res.status(500).json({ error: error?.message ?? '提交同类题失败' })
   }
 })
 

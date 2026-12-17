@@ -181,6 +181,7 @@ export async function applyPracticeResults(results, now = Date.now()) {
       if (item.correctStreak >= MASTER_STREAK) {
         item.mastered = true
         item.masteredAt = nowIso
+        item.masteryMethod = 'streak'
       }
     } else {
       item.correctStreak = 0
@@ -197,6 +198,54 @@ export async function applyPracticeResults(results, now = Date.now()) {
 
   if (changed > 0) await store.saveMistakes(list)
   return outcomes
+}
+
+/**
+ * 保存某道错题的同类题（变式题）。题目 id 统一改为 v1、v2…，避免和原卷题号冲突。
+ */
+export async function saveVariant(itemId, { questions, reviewPassed, rounds, totalPoints }) {
+  const list = await store.listMistakes()
+  const item = list.find((entry) => entry.id === itemId)
+  if (!item) return null
+  item.variant = {
+    questions: (questions ?? []).map((question, index) => ({ ...question, id: `v${index + 1}` })),
+    totalPoints,
+    reviewPassed: Boolean(reviewPassed),
+    rounds: Number(rounds) || 1,
+    generatedAt: new Date().toISOString(),
+  }
+  await store.saveMistakes(list)
+  return item
+}
+
+/**
+ * 应用同类题结果：
+ *  - 通过（得分率 ≥ 80%）→ 判定掌握，移出错题本，masteryMethod = 'variant'
+ *  - 未通过 → 留在错题本：连续答对清零、重置冷却时间，回炉重练
+ */
+export async function applyVariantResult(itemId, { score, totalPoints, accuracy, passed }, now = Date.now()) {
+  const list = await store.listMistakes()
+  const item = list.find((entry) => entry.id === itemId)
+  if (!item) return null
+  const nowIso = new Date(now).toISOString()
+
+  item.practiceCount = (item.practiceCount ?? 0) + 1
+  item.lastPracticedAt = nowIso
+  item.variantAttempts = (item.variantAttempts ?? 0) + 1
+  item.lastVariant = { score, totalPoints, accuracy, passed, at: nowIso }
+
+  if (passed) {
+    item.mastered = true
+    item.masteredAt = nowIso
+    item.masteryMethod = 'variant'
+    item.correctStreak = Math.max(item.correctStreak ?? 0, 1)
+  } else {
+    item.correctStreak = 0
+    item.lastWrongAt = nowIso
+  }
+
+  await store.saveMistakes(list)
+  return item
 }
 
 /** 错题本总览：待巩固列表（已按复习优先级排序）+ 已掌握归档 + 统计 + 知识点推荐。 */
