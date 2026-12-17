@@ -2,15 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import PaperRenderer from '../components/PaperRenderer'
 import {
+  generateVariants,
   getMistakes,
   startMistakePractice,
   submitMistakePractice,
+  submitVariants,
+  type GradeResult,
   type MistakeItem,
   type MistakeOverview,
   type MistakePracticePayload,
   type MistakePracticeResult,
   type Paper,
   type PracticeItem,
+  type Question,
 } from '../lib/api'
 import { RichText, TYPE_LABELS } from '../lib/math'
 
@@ -35,6 +39,23 @@ export default function Mistakes() {
   const [submitting, setSubmitting] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [toast, setToast] = useState('')
+
+  // 同类题（知识点验证）状态
+  const [variant, setVariant] = useState<{
+    itemId: string
+    knowledgePoint: string
+    questions: Question[]
+    totalPoints: number
+  } | null>(null)
+  const [variantAnswers, setVariantAnswers] = useState<Record<string, unknown>>({})
+  const [variantResults, setVariantResults] = useState<GradeResult[] | null>(null)
+  const [variantOutcome, setVariantOutcome] = useState<{
+    passed: boolean
+    score: number
+    totalPoints: number
+    accuracy: number
+  } | null>(null)
+  const [generating, setGenerating] = useState('')
 
   const load = useCallback(() => {
     setLoading(true)
@@ -101,6 +122,70 @@ export default function Mistakes() {
     }
   }
 
+  const startVariants = async (itemId: string, knowledgePoint: string) => {
+    setGenerating(itemId)
+    setError('')
+    try {
+      const res = await generateVariants(itemId)
+      const questions = res.item.variant?.questions ?? []
+      if (questions.length === 0) throw new Error('同类题生成结果为空，请重试')
+      setVariant({
+        itemId,
+        knowledgePoint: res.item.knowledgePoint || knowledgePoint,
+        questions,
+        totalPoints: res.item.variant?.totalPoints ?? 0,
+      })
+      setVariantAnswers({})
+      setVariantResults(null)
+      setVariantOutcome(null)
+      setToast(
+        res.cached
+          ? '已复用之前生成的同类题'
+          : res.reviewPassed
+            ? '同类题已通过 AI 审题'
+            : '同类题已生成（AI 审题未通过，已标记待复核）',
+      )
+    } catch (err) {
+      setError((err as Error).message || '同类题生成失败，请稍后重试')
+    } finally {
+      setGenerating('')
+    }
+  }
+
+  const exitVariant = () => {
+    setVariant(null)
+    setVariantResults(null)
+    setVariantOutcome(null)
+    setVariantAnswers({})
+    setToast('')
+    load()
+  }
+
+  const handleVariantSubmit = async () => {
+    if (!variant || submitting) return
+    setSubmitting(true)
+    setError('')
+    try {
+      const payload = variant.questions.map((question) => ({
+        questionId: question.id,
+        answer: variantAnswers[question.id] ?? '',
+      }))
+      const res = await submitVariants(variant.itemId, payload)
+      setVariantResults(res.results)
+      setVariantOutcome({ passed: res.passed, score: res.score, totalPoints: res.totalPoints, accuracy: res.accuracy })
+      setToast(
+        res.passed
+          ? `🎉 知识点「${variant.knowledgePoint}」验证通过，这道错题已自动移出错题本`
+          : `同类题得分 ${res.score}/${res.totalPoints}，未达到 80%，这道题继续留在错题本`,
+      )
+      load()
+    } catch (err) {
+      setError((err as Error).message || '提交同类题失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const practicePaper: Paper | null = useMemo(() => {
     if (!practice) return null
     const totalPoints = practice.reduce((sum, item) => sum + item.question.points, 0)
@@ -130,6 +215,93 @@ export default function Mistakes() {
     }
   }, [practice])
 
+  const variantPaper: Paper | null = useMemo(() => {
+    if (!variant) return null
+    const fallbackTotal = variant.questions.reduce((sum, question) => sum + question.points, 0)
+    return {
+      id: 'variant-practice',
+      title: `${variant.knowledgePoint} · 同类题巩固`,
+      subject: '同类题巩固',
+      knowledgePoints: [variant.knowledgePoint],
+      difficulty: 'medium',
+      durationMin: Math.max(5, variant.questions.length * 2),
+      questions: variant.questions,
+      totalPoints: variant.totalPoints || fallbackTotal,
+      createdAt: new Date().toISOString(),
+      spec: {
+        subject: '同类题巩固',
+        topic: variant.knowledgePoint,
+        count: variant.questions.length,
+        totalPoints: variant.totalPoints || fallbackTotal,
+        difficulty: 'medium',
+        types: [],
+      },
+      review: { passed: true, issues: [], summary: '', rounds: 1 },
+      pipelineTrace: [],
+      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+      rounds: 1,
+      elapsedMs: 0,
+    }
+  }, [variant])
+
+  // ── 同类题（知识点验证）界面 ──────────────────────────────────────
+  if (variant && variantPaper) {
+    return (
+      <>
+        <div className="page-head">
+          <div>
+            <h2 className="page-title">同类题巩固</h2>
+            <p className="page-sub">
+              知识点「{variant.knowledgePoint}」· 共 {variant.questions.length} 题 · 满分 {variantPaper.totalPoints} 分 ·
+              得分率 ≥ 80% 即判定掌握并移出错题本
+            </p>
+          </div>
+          <button className="btn" onClick={exitVariant}>
+            返回错题本
+          </button>
+        </div>
+
+        {error ? <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div> : null}
+        {toast ? <div className="alert alert-info" style={{ marginBottom: 14 }}>{toast}</div> : null}
+
+        {variantOutcome ? (
+          <div className="card card-pad" style={{ marginBottom: 16 }}>
+            <h3 className="card-title">{variantOutcome.passed ? '🎉 知识点验证通过' : '还差一点'}</h3>
+            <p className="page-sub" style={{ marginTop: 0 }}>
+              {variantOutcome.passed
+                ? `同类题得分 ${variantOutcome.score}/${variantOutcome.totalPoints}（${variantOutcome.accuracy}%），已判定掌握并移出错题本。`
+                : `同类题得分 ${variantOutcome.score}/${variantOutcome.totalPoints}（${variantOutcome.accuracy}%），未达到 80%。这道题继续留在错题本，回炉重练后再来验证。`}
+            </p>
+            <button className="btn btn-primary" onClick={exitVariant}>
+              返回错题本
+            </button>
+          </div>
+        ) : null}
+
+        <div className="card card-pad">
+          <PaperRenderer
+            paper={variantPaper}
+            mode={variantResults ? 'review' : 'answer'}
+            answers={variantAnswers}
+            onChange={(questionId, value) => setVariantAnswers((prev) => ({ ...prev, [questionId]: value }))}
+            results={variantResults ?? []}
+            revealAnswers={Boolean(variantResults)}
+          />
+          {!variantResults ? (
+            <div style={{ marginTop: 18, display: 'flex', gap: 10, alignItems: 'center' }}>
+              <button className="btn btn-primary btn-lg" onClick={handleVariantSubmit} disabled={submitting}>
+                {submitting ? '批改中…' : '提交同类题'}
+              </button>
+              <button className="btn" onClick={exitVariant}>
+                先不做了
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </>
+    )
+  }
+
   // ── 重练界面 ──────────────────────────────────────────────────────
   if (practice && practicePaper) {
     return (
@@ -152,8 +324,12 @@ export default function Mistakes() {
         {results ? (
           <div className="card card-pad" style={{ marginBottom: 16 }}>
             <h3 className="card-title">本轮结果</h3>
+            <p className="page-sub" style={{ marginTop: 0 }}>
+              答对原题只是第一步：再做 3 道同知识点的同类题，得分率 ≥ 80% 即判定掌握并移出错题本。
+            </p>
             {results.map((result) => {
               const item = practice.find((entry) => entry.id === result.itemId)
+              const canVariant = !result.mastered && result.score >= result.maxScore
               return (
                 <div className="list-row" key={result.itemId}>
                   <div className="list-main">
@@ -166,6 +342,15 @@ export default function Mistakes() {
                   <span className={`chip ${result.mastered || result.score >= result.maxScore ? 'chip-success' : 'chip-warn'}`}>
                     {result.mastered ? '已掌握' : result.verdict}
                   </span>
+                  {canVariant ? (
+                    <button
+                      className="btn btn-primary"
+                      onClick={() => startVariants(result.itemId, item?.knowledgePoint ?? '')}
+                      disabled={generating === result.itemId}
+                    >
+                      {generating === result.itemId ? '生成同类题…' : '做同类题（3 道）→'}
+                    </button>
+                  ) : null}
                 </div>
               )
             })}
@@ -212,7 +397,7 @@ export default function Mistakes() {
         <div>
           <h2 className="page-title">错题本</h2>
           <p className="page-sub">
-            按艾宾浩斯遗忘曲线调度：刚做错的题 20 分钟后才推荐重练，连续答对 2 次自动移出。
+            按艾宾浩斯遗忘曲线调度：刚做错的题 20 分钟后才推荐重练；答对原题后再做 3 道同类题，得分率 ≥ 80% 即判定掌握并移出。
           </p>
         </div>
         <div className="page-head-actions">
@@ -263,7 +448,7 @@ export default function Mistakes() {
             {stats.mastered}
             <small>题</small>
           </div>
-          <div className="stat-foot">连续答对 2 次后移出</div>
+          <div className="stat-foot">同类题验证通过后移出</div>
         </div>
       </div>
 
@@ -372,7 +557,8 @@ export default function Mistakes() {
                       <RichText text={item.question.stem} />
                     </div>
                     <div className="list-meta">
-                      {item.knowledgePoint} · 错误 {item.wrongCount} 次 · 掌握于{' '}
+                      {item.knowledgePoint} · 错误 {item.wrongCount} 次 ·{' '}
+                      {item.masteryMethod === 'variant' ? '知识点验证通过' : '连续答对 2 次'} · 掌握于{' '}
                       {item.masteredAt ? new Date(item.masteredAt).toLocaleString('zh-CN') : '—'}
                     </div>
                   </div>

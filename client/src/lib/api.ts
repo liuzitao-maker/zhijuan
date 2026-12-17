@@ -146,7 +146,33 @@ export interface MistakeItem {
   lastWrongAt: string
   lastPracticedAt: string | null
   practiceCount: number
+  masteryMethod?: 'variant' | 'streak'
+  variantAttempts?: number
+  lastVariant?: { score: number; totalPoints: number; accuracy: number; passed: boolean; at: string }
+  variant?: {
+    questions: Question[]
+    totalPoints: number
+    reviewPassed: boolean
+    rounds: number
+    generatedAt: string
+  }
   review: MistakeReviewState
+}
+
+export interface VariantResponse {
+  item: MistakeItem
+  cached: boolean
+  reviewPassed: boolean
+  rounds: number
+}
+
+export interface VariantSubmitResponse {
+  passed: boolean
+  score: number
+  totalPoints: number
+  accuracy: number
+  results: GradeResult[]
+  item: MistakeItem
 }
 
 export interface MistakeRecommendation {
@@ -239,6 +265,22 @@ export const submitMistakePractice = (answers: Array<{ itemId: string; answer: u
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ answers }),
+  })
+
+/** 生成（或复用）某道错题的同知识点变式题 */
+export const generateVariants = (itemId: string, force = false) =>
+  request<VariantResponse>('/api/mistakes/variants', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemId, force }),
+  })
+
+/** 提交同类题结果：得分率 ≥ 80% 即判定掌握并移出错题本 */
+export const submitVariants = (itemId: string, answers: Array<{ questionId: string; answer: unknown }>) =>
+  request<VariantSubmitResponse>('/api/mistakes/variants/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemId, answers }),
   })
 
 export const getAttempt = (id: string) => request<{ attempt: Attempt }>(`/api/attempts/${id}`)
