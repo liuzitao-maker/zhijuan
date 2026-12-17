@@ -310,7 +310,7 @@ export default function Mistakes() {
           <div>
             <h2 className="page-title">错题重练</h2>
             <p className="page-sub">
-              共 {practice.length} 题 · 满分 {practicePaper.totalPoints} 分 · 满分才算答对：连续答对 2 次自动移出错题本
+              共 {practice.length} 题 · 满分 {practicePaper.totalPoints} 分 · 答对原题后做 3 道同类题验证知识点，通过即掌握并移出错题本
             </p>
           </div>
           <button className="btn" onClick={exitPractice}>
@@ -335,7 +335,8 @@ export default function Mistakes() {
                   <div className="list-main">
                     <div className="list-title">{item?.knowledgePoint ?? '错题'}</div>
                     <div className="list-meta">
-                      {result.verdict} · {result.score}/{result.maxScore} 分 · 连续答对 {result.correctStreak}/2
+                      {result.verdict} · {result.score}/{result.maxScore} 分
+                      {result.score >= result.maxScore ? ' · 原题已答对' : ' · 原题未通过'}
                       {result.mastered ? ' · 已掌握，已移出错题本' : ''}
                     </div>
                   </div>
@@ -507,7 +508,7 @@ export default function Mistakes() {
                         <span className={`chip ${item.review.state === 'due' ? 'chip-warn' : ''}`}>
                           {STATE_LABELS[item.review.state] ?? item.review.state}
                         </span>
-                        <span className="chip">连续答对 {item.correctStreak}/2</span>
+                        <span className="chip">{item.correctStreak >= 1 ? '已答对原题' : '待重练'}</span>
                       </div>
                       <div className="mistake-stem">
                         <RichText text={item.question.stem} />
@@ -558,7 +559,7 @@ export default function Mistakes() {
                     </div>
                     <div className="list-meta">
                       {item.knowledgePoint} · 错误 {item.wrongCount} 次 ·{' '}
-                      {item.masteryMethod === 'variant' ? '知识点验证通过' : '连续答对 2 次'} · 掌握于{' '}
+                      {item.masteryMethod === 'variant' ? '知识点验证通过' : '已掌握'} · 掌握于{' '}
                       {item.masteredAt ? new Date(item.masteredAt).toLocaleString('zh-CN') : '—'}
                     </div>
                   </div>

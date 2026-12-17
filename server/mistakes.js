@@ -138,7 +138,7 @@ export async function buildPractice({ mode = 'recommended', knowledgePoint = '',
 
 /**
  * 把重练结果应用到错题本：
- *  - 满分：连续答对 +1；达到 2 次 → 已掌握，自动移出待巩固列表
+ *  - 满分：标记「已答对原题」（连续答对 +1，上限 1）；掌握需再通过同类题验证
  *  - 未满分：连续答对清零、错误次数 +1
  *  - 待复核：不动进度（批改失败不应惩罚学生）
  */
@@ -177,12 +177,8 @@ export async function applyPracticeResults(results, now = Date.now()) {
     item.lastMaxScore = outcome.maxScore
 
     if (outcome.score >= outcome.maxScore - 0.01) {
-      item.correctStreak = Math.min(MASTER_STREAK, (item.correctStreak ?? 0) + 1)
-      if (item.correctStreak >= MASTER_STREAK) {
-        item.mastered = true
-        item.masteredAt = nowIso
-        item.masteryMethod = 'streak'
-      }
+      // 答对原题只算「已答对原题」；是否真正掌握，必须通过同类题（知识点）验证
+      item.correctStreak = Math.min(MASTER_STREAK - 1, (item.correctStreak ?? 0) + 1)
     } else {
       item.correctStreak = 0
       item.wrongCount = (item.wrongCount ?? 1) + 1
