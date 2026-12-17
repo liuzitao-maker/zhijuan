@@ -127,6 +127,32 @@ test('题号重复会被自动去重', () => {
   assert.equal(new Set(ids).size, ids.length)
 })
 
+test('模型给出的知识点变体会被归并到用户要求的知识点清单', () => {
+  const spec = { ...SPEC, topic: '函数极限、函数连续' }
+  const raw = makeRaw()
+  raw.questions[0].knowledgePoint = '函数极限的计算'
+  raw.questions[1].knowledgePoint = '函数连续性的判断'
+  raw.questions[2].knowledgePoint = '函数连续'
+  const { paper } = normalizePaper(raw, spec)
+  assert.equal(paper.questions[0].knowledgePoint, '函数极限')
+  assert.equal(paper.questions[1].knowledgePoint, '函数连续')
+  assert.equal(paper.questions[2].knowledgePoint, '函数连续')
+  assert.deepEqual(paper.knowledgePoints, ['函数极限', '函数连续'])
+})
+
+test('带虚词/拆词的知识点变体也能归并（如「函数的连续性」→「函数极限与连续」）', () => {
+  const spec = { ...SPEC, topic: '函数极限与连续' }
+  const raw = makeRaw()
+  raw.questions[0].knowledgePoint = '函数极限的计算'
+  raw.questions[1].knowledgePoint = '函数的连续性'
+  raw.questions[2].knowledgePoint = '函数极限与连续'
+  const { paper } = normalizePaper(raw, spec)
+  assert.equal(paper.questions[0].knowledgePoint, '函数极限与连续')
+  assert.equal(paper.questions[1].knowledgePoint, '函数极限与连续')
+  assert.equal(paper.questions[2].knowledgePoint, '函数极限与连续')
+  assert.deepEqual(paper.knowledgePoints, ['函数极限与连续'])
+})
+
 test('汇总信息正确', () => {
   const { paper } = normalizePaper(makeRaw(), SPEC)
   const summary = summarizePaper(paper)

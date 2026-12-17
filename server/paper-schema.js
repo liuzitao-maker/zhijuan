@@ -27,6 +27,73 @@ function coerceNumber(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
 }
 
+/** 把用户输入的知识点拆成清单（支持中英文逗号、顿号、分号、空白分隔）。 */
+export function splitKnowledgePoints(topic) {
+  return String(topic ?? '')
+    .split(/[,，、;；\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+/** 归一化后的知识点文本：去掉空白与「的/地/之/得」这类虚词，便于匹配变体。 */
+function cleanPoint(text) {
+  return String(text ?? '')
+    .replace(/[\s\u3000]/g, '')
+    .replace(/[的之地得]/g, '')
+    .toLowerCase()
+}
+
+function bigrams(text) {
+  if (text.length < 2) return text ? [text] : []
+  const out = new Set()
+  for (let index = 0; index < text.length - 1; index += 1) out.add(text.slice(index, index + 2))
+  return [...out]
+}
+
+/** 两段文本的字符二元组重合度（0~1）：用来兜住「函数的连续性」这类被拆词/夹字的说法。 */
+function overlapScore(a, b) {
+  const setA = bigrams(cleanPoint(a))
+  const setB = bigrams(cleanPoint(b))
+  if (setA.length === 0 || setB.length === 0) return 0
+  const set = new Set(setA)
+  const common = setB.filter((item) => set.has(item)).length
+  return common / Math.min(setA.length, setB.length)
+}
+
+/**
+ * 知识点归并：模型返回的知识点表述常常是「函数极限的计算」「函数的连续性」这类变体，
+ * 直接统计会把同一个知识点拆成多个（雷达图被拆碎）。按三级规则归并到用户要求的知识点清单：
+ *  - 完全相同 → 保持；
+ *  - 归一化后一方包含另一方 → 取最长的匹配项；
+ *  - 字符二元组重合度 ≥ 0.5 → 取重合度最高的匹配项；
+ *  - 都匹配不上 → 保留模型原文（不丢失信息）。
+ */
+export function unifyKnowledgePoint(point, canonical = []) {
+  const raw = String(point ?? '').trim()
+  if (!raw || !Array.isArray(canonical) || canonical.length === 0) return raw
+  if (canonical.includes(raw)) return raw
+
+  const cleaned = cleanPoint(raw)
+  if (cleaned) {
+    const contained = canonical
+      .filter((item) => {
+        const target = cleanPoint(item)
+        return target && (cleaned.includes(target) || target.includes(cleaned))
+      })
+      .sort((a, b) => b.length - a.length)
+    if (contained.length > 0) return contained[0]
+
+    let best = null
+    for (const item of canonical) {
+      const score = overlapScore(raw, item)
+      if (score >= 0.5 && (!best || score > best.score)) best = { item, score }
+    }
+    if (best) return best.item
+  }
+
+  return raw
+}
+
 function normalizeOptions(rawOptions) {
   if (!Array.isArray(rawOptions)) return []
   return rawOptions
@@ -159,6 +226,14 @@ export function normalizePaper(raw, spec) {
     })
   })
 
+  // 知识点归并：让同一知识点的不同表述合并统计，雷达图 / 学情报告口径一致
+  const canonicalPoints = splitKnowledgePoints(spec?.topic)
+  if (canonicalPoints.length > 0) {
+    normalizedQuestions.forEach((question) => {
+      question.knowledgePoint = unifyKnowledgePoint(question.knowledgePoint, canonicalPoints)
+    })
+  }
+
   // id 去重
   const seen = new Set()
   normalizedQuestions.forEach((question, index) => {
@@ -180,9 +255,11 @@ export function normalizePaper(raw, spec) {
   const paper = {
     title: String(source.title ?? `${spec.subject} · ${spec.topic} 练习卷`).trim(),
     subject: String(source.subject ?? spec.subject).trim(),
-    knowledgePoints: Array.isArray(source.knowledgePoints) && source.knowledgePoints.length
-      ? source.knowledgePoints.map(String)
-      : String(spec.topic).split(/[,，、\s]+/).filter(Boolean),
+    knowledgePoints: canonicalPoints.length
+      ? canonicalPoints
+      : Array.isArray(source.knowledgePoints) && source.knowledgePoints.length
+        ? source.knowledgePoints.map(String)
+        : [],
     difficulty: DIFFICULTIES.has(source.difficulty) ? source.difficulty : spec.difficulty,
     durationMin: coerceNumber(source.durationMin, Math.max(10, Math.round(spec.count * 3))),
     questions: normalizedQuestions,
