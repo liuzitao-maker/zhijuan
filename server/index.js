@@ -2,7 +2,14 @@ import express from 'express'
 import fs from 'node:fs'
 import path from 'node:path'
 import { config, hasApiKey, ROOT } from './env.js'
-import { gradePaper } from './grading.js'
+import { gradeObjective, gradePaper, gradeSubjective } from './grading.js'
+import {
+  applyPracticeResults,
+  buildPractice,
+  ensureMistakesBackfilled,
+  listMistakesOverview,
+  recordMistakesFromAttempt,
+} from './mistakes.js'
 import { runGenerationPipeline } from './pipeline.js'
 import { store } from './store.js'
 import { TYPE_LABELS, DIFFICULTY_LABELS } from './paper-schema.js'
@@ -166,6 +173,12 @@ app.post('/api/attempts', async (req, res) => {
       ...graded,
     }
     await store.saveAttempt(attempt)
+    // 没拿满分的题进入错题本；记录失败不应影响本次作答结果
+    try {
+      await recordMistakesFromAttempt(paper, attempt)
+    } catch (error) {
+      console.error('[mistakes] record failed:', error)
+    }
     res.json({ attempt })
   } catch (error) {
     console.error('[attempts] grading failed:', error)
@@ -183,8 +196,64 @@ app.get('/api/attempts/:id', async (req, res) => {
   res.json({ attempt })
 })
 
+// ── 错题本 ──────────────────────────────────────────────────────────
+app.get('/api/mistakes', async (req, res) => {
+  try {
+    await ensureMistakesBackfilled()
+    res.json(await listMistakesOverview())
+  } catch (error) {
+    console.error('[mistakes] overview failed:', error)
+    res.status(500).json({ error: error?.message ?? '读取错题本失败' })
+  }
+})
+
+app.post('/api/mistakes/practice', async (req, res) => {
+  try {
+    const { mode, knowledgePoint, itemId, limit } = req.body ?? {}
+    const items = await buildPractice({ mode, knowledgePoint, itemId, limit })
+    res.json({ items })
+  } catch (error) {
+    console.error('[mistakes] practice failed:', error)
+    res.status(500).json({ error: error?.message ?? '准备重练失败' })
+  }
+})
+
+app.post('/api/mistakes/submit', async (req, res) => {
+  const answers = Array.isArray(req.body?.answers) ? req.body.answers : []
+  if (answers.length === 0) return res.status(400).json({ error: '没有提交任何答案' })
+
+  try {
+    const list = await store.listMistakes()
+    const byId = new Map(list.map((item) => [item.id, item]))
+    const items = answers
+      .map((answer) => byId.get(String(answer.itemId ?? '')))
+      .filter((item) => Boolean(item) && !item.mastered)
+    if (items.length === 0) return res.status(404).json({ error: '没有找到可重练的错题' })
+
+    // 用错题快照拼一份"虚拟试卷"：题号 = 错题 id，复用现有分层批改器
+    const paper = {
+      title: '错题重练',
+      subject: '错题本',
+      questions: items.map((item) => ({ ...item.question, id: item.id })),
+    }
+    const answerMap = new Map(answers.map((answer) => [String(answer.itemId ?? ''), answer.answer ?? '']))
+
+    const objective = gradeObjective(paper, answerMap)
+    const subjective = await gradeSubjective(paper, answerMap, {})
+    const graded = [...objective, ...subjective]
+    const results = await applyPracticeResults(
+      graded.map(({ questionId, ...rest }) => ({ itemId: questionId, ...rest })),
+    )
+    res.json({ results })
+  } catch (error) {
+    console.error('[mistakes] submit failed:', error)
+    res.status(500).json({ error: error?.message ?? '提交重练失败' })
+  }
+})
+
 // ── 学情总览 ────────────────────────────────────────────────────────
 app.get('/api/overview', async (req, res) => {
+  await ensureMistakesBackfilled().catch(() => {})
   res.json(await store.overview())
 })
 

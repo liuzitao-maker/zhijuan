@@ -10,6 +10,7 @@ import { config } from './env.js'
 const FILES = {
   papers: 'papers.json',
   attempts: 'attempts.json',
+  mistakes: 'mistakes.json',
 }
 
 let ready = false
@@ -126,11 +127,23 @@ export const store = {
     return attempt
   },
 
+  // ── 错题本 ──────────────────────────────────────────────────────
+  async listMistakes() {
+    return readCollection('mistakes')
+  },
+
+  async saveMistakes(items) {
+    await writeCollection('mistakes', items.slice(0, 800))
+    return items
+  },
+
   async overview() {
-    const [papers, attempts] = await Promise.all([
+    const [papers, attempts, mistakes] = await Promise.all([
       readCollection('papers'),
       readCollection('attempts'),
+      readCollection('mistakes'),
     ])
+    const mistakeCount = mistakes.filter((item) => !item.mastered).length
     const scored = attempts.filter((attempt) => typeof attempt.accuracy === 'number')
     // attempt.accuracy 已经是 0-100 的百分数，这里直接取均值，不能再乘 100
     const averageAccuracy = scored.length
@@ -150,6 +163,7 @@ export const store = {
     return {
       paperCount: papers.length,
       attemptCount: attempts.length,
+      mistakeCount,
       averageAccuracy: Number(averageAccuracy.toFixed(1)),
       knowledge: [...knowledgeMap.entries()]
         .map(([knowledgePoint, value]) => ({

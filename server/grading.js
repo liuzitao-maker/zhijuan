@@ -24,7 +24,7 @@ function normalizeFillCandidates(reference) {
     .filter(Boolean)
 }
 
-function gradeObjective(paper, answerMap) {
+export function gradeObjective(paper, answerMap) {
   const results = []
 
   for (const question of paper.questions) {
@@ -85,7 +85,7 @@ function gradeObjective(paper, answerMap) {
   return results
 }
 
-async function gradeSubjective(paper, answerMap, { signal } = {}) {
+export async function gradeSubjective(paper, answerMap, { signal } = {}) {
   const subjective = paper.questions.filter((question) => question.type === 'short')
   if (subjective.length === 0) return []
 
