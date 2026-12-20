@@ -79,6 +79,9 @@ export default function PaperDetail() {
     )
   }
 
+  const teacherStatus = paper.teacherReview?.status ?? 'approved'
+  const approved = teacherStatus === 'approved'
+
   return (
     <>
       <div className="page-head">
@@ -86,6 +89,7 @@ export default function PaperDetail() {
           <h2 className="page-title">{paper.title}</h2>
           <p className="page-sub">
             已完成 {answeredCount} / {paper.questions.length} 题 · 满分 {paper.totalPoints} 分
+            {teacherStatus === 'approved' ? ' · 教师已审核' : teacherStatus === 'pending' ? ' · 等待教师审核' : ' · 教师已退回'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -110,6 +114,17 @@ export default function PaperDetail() {
         </div>
       ) : null}
 
+      {teacherStatus === 'pending' ? (
+        <div className="alert alert-warn" style={{ marginBottom: 14 }}>
+          ⏳ 这份试卷还没有通过教师审核，通过后才能作答。请切换到教师端完成人工审核。
+        </div>
+      ) : null}
+      {teacherStatus === 'rejected' ? (
+        <div className="alert alert-error" style={{ marginBottom: 14 }}>
+          ✗ 这份试卷被教师退回：{paper.teacherReview?.comment || '请重新生成一份试卷'}
+        </div>
+      ) : null}
+
       {error ? <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div> : null}
 
       <PaperRenderer
@@ -121,33 +136,47 @@ export default function PaperDetail() {
         }
       />
 
-      <div
-        className="card card-pad"
-        style={{
-          marginTop: 16,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          position: 'sticky',
-          bottom: 16,
-          boxShadow: 'var(--shadow-lg)',
-        }}
-      >
-        <div className="loading-line">
-          作答进度 <b>{answeredCount}</b> / {paper.questions.length}
+      {approved ? (
+        <div
+          className="card card-pad"
+          style={{
+            marginTop: 16,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            position: 'sticky',
+            bottom: 16,
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          <div className="loading-line">
+            作答进度 <b>{answeredCount}</b> / {paper.questions.length}
+          </div>
+          <span className="spacer" />
+          <button className="btn btn-primary btn-lg" onClick={handleSubmit} disabled={submitting}>
+            {submitting ? (
+              <>
+                <span className="spinner" style={{ borderTopColor: '#fff', borderColor: 'rgba(255,255,255,.3)' }} />
+                阅卷中（客观题本地判分 + 简答题 AI 批改）…
+              </>
+            ) : (
+              '提交并批改'
+            )}
+          </button>
         </div>
-        <span className="spacer" />
-        <button className="btn btn-primary btn-lg" onClick={handleSubmit} disabled={submitting}>
-          {submitting ? (
-            <>
-              <span className="spinner" style={{ borderTopColor: '#fff', borderColor: 'rgba(255,255,255,.3)' }} />
-              阅卷中（客观题本地判分 + 简答题 AI 批改）…
-            </>
-          ) : (
-            '提交并批改'
-          )}
-        </button>
-      </div>
+      ) : (
+        <div className="card card-pad" style={{ marginTop: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="loading-line">
+            {teacherStatus === 'pending'
+              ? '等待教师审核通过后才能提交作答。'
+              : '这份试卷已被教师退回，暂时不能作答。'}
+          </div>
+          <span className="spacer" />
+          <Link className="btn" to="/teacher">
+            去教师端审核
+          </Link>
+        </div>
+      )}
     </>
   )
 }

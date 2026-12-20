@@ -1230,3 +1230,48 @@ button {
     align-items: flex-start;
   }
 }
+
+/* ── 双端切换 / 教师审核台 ─────────────────────────────── */
+
+.role-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  margin: 0 0 14px;
+}
+
+.role-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 6px 0;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-400);
+  cursor: pointer;
+}
+
+.role-btn.active {
+  background: #fff;
+  color: var(--brand-700);
+  box-shadow: 0 1px 3px rgba(20, 22, 31, 0.08);
+}
+
+.review-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.teacher-q {
+  padding: 14px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.teacher-q:last-child {
+  border-bottom: none;
+}

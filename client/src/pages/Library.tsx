@@ -59,9 +59,16 @@ export default function Library() {
                 <span className="chip chip-brand">{paper.subject}</span>
                 <span className="chip">{DIFFICULTY_LABELS[paper.difficulty] ?? paper.difficulty}</span>
                 {paper.reviewPassed ? (
-                  <span className="chip chip-success">审题通过</span>
+                  <span className="chip chip-success">AI 审题通过</span>
                 ) : (
-                  <span className="chip chip-warn">待复核</span>
+                  <span className="chip chip-warn">AI 待复核</span>
+                )}
+                {paper.teacherStatus === 'pending' ? (
+                  <span className="chip chip-warn">待教师审核</span>
+                ) : paper.teacherStatus === 'rejected' ? (
+                  <span className="chip chip-danger">教师已退回</span>
+                ) : (
+                  <span className="chip chip-success">教师已通过</span>
                 )}
               </div>
               <h3>{paper.title}</h3>

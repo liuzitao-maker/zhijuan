@@ -223,9 +223,14 @@ export default function Generate() {
               )}
             </button>
             {paper ? (
-              <button className="btn btn-lg" onClick={() => navigate(`/papers/${paper.id}`)}>
-                去作答 →
-              </button>
+              <>
+                <button className="btn btn-lg" onClick={() => navigate(`/papers/${paper.id}`)}>
+                  查看试卷（等待教师审核）
+                </button>
+                <button className="btn btn-lg" onClick={() => navigate('/teacher')}>
+                  去教师端审核 →
+                </button>
+              </>
             ) : null}
           </div>
         </div>
@@ -278,8 +283,14 @@ export default function Generate() {
               已生成《{paper.title}》：{paper.questions.length} 题，满分 {paper.totalPoints}，共{' '}
               {paper.rounds} 轮，消耗 {paper.usage?.totalTokens ?? 0} tokens。
               <div style={{ marginTop: 8 }}>
-                <button className="btn btn-primary" onClick={() => navigate(`/papers/${paper.id}`)}>
-                  开始作答
+                这份试卷已进入「待教师审核」状态：请到教师端审核通过后，学生端才能作答。
+              </div>
+              <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button className="btn btn-primary" onClick={() => navigate('/teacher')}>
+                  去教师端审核
+                </button>
+                <button className="btn" onClick={() => navigate(`/papers/${paper.id}`)}>
+                  查看试卷
                 </button>
               </div>
             </div>

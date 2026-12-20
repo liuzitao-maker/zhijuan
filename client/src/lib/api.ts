@@ -45,6 +45,15 @@ export interface Review {
   rounds: number
 }
 
+export type TeacherStatus = 'pending' | 'approved' | 'rejected'
+
+export interface TeacherReview {
+  status: TeacherStatus
+  comment?: string
+  reviewer?: string
+  reviewedAt?: string | null
+}
+
 export interface Paper {
   id: string
   title: string
@@ -61,6 +70,7 @@ export interface Paper {
   usage: { promptTokens: number; completionTokens: number; totalTokens: number }
   rounds: number
   elapsedMs: number
+  teacherReview?: TeacherReview
 }
 
 export interface PaperSummary {
@@ -74,6 +84,8 @@ export interface PaperSummary {
   totalPoints: number
   reviewPassed: boolean
   rounds: number
+  teacherStatus: TeacherStatus
+  teacherComment: string
 }
 
 export interface GradeResult {
@@ -112,6 +124,7 @@ export interface Overview {
   paperCount: number
   attemptCount: number
   mistakeCount: number
+  pendingReviewCount: number
   averageAccuracy: number
   knowledge: KnowledgeStat[]
 }
@@ -240,6 +253,14 @@ export const getPaper = (id: string) => request<{ paper: Paper }>(`/api/papers/$
 
 export const deletePaper = (id: string) =>
   request<{ removed: boolean }>(`/api/papers/${id}`, { method: 'DELETE' })
+
+/** 教师人工审核：action = approve（通过）| reject（退回，必须写原因） */
+export const teacherReviewPaper = (id: string, action: 'approve' | 'reject', comment = '') =>
+  request<{ paper: Paper }>(`/api/papers/${id}/teacher-review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, comment }),
+  })
 
 export const getOverview = () => request<Overview>('/api/overview')
 
