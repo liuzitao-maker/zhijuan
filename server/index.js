@@ -13,6 +13,7 @@ import {
   saveVariant,
 } from './mistakes.js'
 import { buildVariantSpec, isVariantPassed } from './variant-policy.js'
+import { buildTeacherReview, canStudentAnswer, teacherStatusOf } from './teacher-policy.js'
 import { runGenerationPipeline } from './pipeline.js'
 import { store } from './store.js'
 import { TYPE_LABELS, DIFFICULTY_LABELS } from './paper-schema.js'
@@ -124,6 +125,8 @@ app.post(
       usage,
       rounds,
       elapsedMs: Date.now() - startedAt,
+      // 第三道关：AI 出题 + AI 审题之后，等待教师人工审核（通过后学生才能作答）
+      teacherReview: { status: 'pending', comment: '', reviewer: '', reviewedAt: null },
     }
 
     await store.savePaper(saved)
@@ -148,6 +151,19 @@ app.delete('/api/papers/:id', async (req, res) => {
   res.json({ removed })
 })
 
+// ── 教师人工审核（AI 出题 + AI 审题之后的第三道关）────────────────────
+app.post('/api/papers/:id/teacher-review', async (req, res) => {
+  try {
+    const { action, comment } = req.body ?? {}
+    const review = buildTeacherReview(action, comment)
+    const paper = await store.setTeacherReview(req.params.id, review)
+    if (!paper) return res.status(404).json({ error: '试卷不存在' })
+    res.json({ paper })
+  } catch (error) {
+    res.status(400).json({ error: error?.message ?? '审核失败' })
+  }
+})
+
 // ── 提交作答并批改 ──────────────────────────────────────────────────
 app.post('/api/attempts', async (req, res) => {
   if (!hasApiKey()) {
@@ -160,6 +176,21 @@ app.post('/api/attempts', async (req, res) => {
   const { paperId, answers, durationSec } = req.body ?? {}
   const paper = await store.getPaper(String(paperId ?? ''))
   if (!paper) return res.status(404).json({ error: '试卷不存在' })
+
+  // 人工审核闸门：未通过教师审核的试卷，学生不能作答
+  const teacherStatus = teacherStatusOf(paper)
+  if (!canStudentAnswer(paper)) {
+    if (teacherStatus === 'pending') {
+      return res.status(409).json({
+        error: '这份试卷还没有通过教师审核，请先到教师端审核后再作答。',
+        code: 'teacher_pending',
+      })
+    }
+    return res.status(409).json({
+      error: `这份试卷被教师退回：${paper.teacherReview?.comment || '请重新生成一份试卷'}`,
+      code: 'teacher_rejected',
+    })
+  }
 
   try {
     const graded = await gradePaper(paper, answers, { durationSec: Number(durationSec) || 0 })

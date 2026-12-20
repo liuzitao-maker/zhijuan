@@ -90,6 +90,18 @@ async function main() {
   }
   log('✓', `生成完成：${paper.questions.length} 题 / 满分 ${paper.totalPoints} / ${paper.rounds} 轮 / ${paper.usage.totalTokens} tokens`)
 
+  // 2.5 教师人工审核：AI 出题 + AI 审题之后，必须经教师通过，学生端才能作答
+  const reviewResponse = await fetch(`${BASE}/api/papers/${paper.id}/teacher-review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'approve', comment: '冒烟测试自动通过（演示用）' }),
+  })
+  if (!reviewResponse.ok) {
+    console.error('✗ 教师审核接口返回', reviewResponse.status, await reviewResponse.text())
+    process.exit(1)
+  }
+  log('✓', '教师人工审核通过（学生端放行）')
+
   // 3. 构造作答：单选选 A，填空写 0，简答写一句话
   const answers = paper.questions.map((question) => ({
     questionId: question.id,

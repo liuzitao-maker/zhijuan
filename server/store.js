@@ -71,6 +71,8 @@ export const store = {
         totalPoints: paper.totalPoints ?? 0,
         reviewPassed: paper.review?.passed ?? false,
         rounds: paper.review?.rounds ?? 1,
+        teacherStatus: paper.teacherReview?.status ?? 'approved',
+        teacherComment: paper.teacherReview?.comment ?? '',
       }))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
   },
@@ -94,6 +96,21 @@ export const store = {
     const next = papers.filter((paper) => paper.id !== id)
     await writeCollection('papers', next)
     return next.length !== papers.length
+  },
+
+  /** 写入教师审核结果（通过 / 退回 + 意见）。 */
+  async setTeacherReview(id, { status, comment = '' }) {
+    const papers = await readCollection('papers')
+    const paper = papers.find((item) => item.id === id)
+    if (!paper) return null
+    paper.teacherReview = {
+      status,
+      comment: String(comment ?? '').slice(0, 500),
+      reviewer: '教师',
+      reviewedAt: new Date().toISOString(),
+    }
+    await writeCollection('papers', papers)
+    return paper
   },
 
   async listAttempts() {
@@ -144,6 +161,7 @@ export const store = {
       readCollection('mistakes'),
     ])
     const mistakeCount = mistakes.filter((item) => !item.mastered).length
+    const pendingReviewCount = papers.filter((paper) => (paper.teacherReview?.status ?? 'approved') === 'pending').length
     const scored = attempts.filter((attempt) => typeof attempt.accuracy === 'number')
     // attempt.accuracy 已经是 0-100 的百分数，这里直接取均值，不能再乘 100
     const averageAccuracy = scored.length
@@ -164,6 +182,7 @@ export const store = {
       paperCount: papers.length,
       attemptCount: attempts.length,
       mistakeCount,
+      pendingReviewCount,
       averageAccuracy: Number(averageAccuracy.toFixed(1)),
       knowledge: [...knowledgeMap.entries()]
         .map(([knowledgePoint, value]) => ({
