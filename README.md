@@ -58,7 +58,9 @@
 
 > 说明：原 6 分钟省赛版内容完整保留（章节时间点不变），片尾追加约 107 秒国赛版段落——**先用一页「为什么加这四个功能」讲清设计动机，再进入现场演示**（错题本 / 同类题 / 教师审核 / 真题分析区）；详见 `docs/智卷-技术文档.pdf` 第十二章。
 
-📹 **B站（公开可播放）**：[https://www.bilibili.com/video/BV1CRsB6jEBq/](https://www.bilibili.com/video/BV1CRsB6jEBq/)
+📹 **B站（国赛版 · 7 分 48 秒，公开可播放）**：[https://www.bilibili.com/video/BV1Pk2LzXEHc/](https://www.bilibili.com/video/BV1Pk2LzXEHc/)
+
+📹 **B站（省赛版 · 6 分 00 秒，保留归档）**：[https://www.bilibili.com/video/BV1CRsB6jEBq/](https://www.bilibili.com/video/BV1CRsB6jEBq/)
 
 📦 **完整作品包（含源码/文档/视频）**：见国赛提交页第 5 项夸克网盘链接；源码与全部文档亦在本仓库内，可直接获取。
 
