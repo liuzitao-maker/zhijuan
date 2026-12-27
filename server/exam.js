@@ -73,8 +73,9 @@ const EXTRACT_SYSTEM = [
   '要求：',
   '1) 只提取图片中实际可见的文字，绝对不要编造；图片里没有答案或解析时，answer、explanation 留空字符串；',
   '2) 题干中的数学公式用 LaTeX 写在 $...$ 里；',
-  '3) 多道题按顺序放进 questions 数组；',
-  '4) 只输出 JSON，不要输出其他文字。',
+  '3) 把图片里能看到的每一道题都放进 questions 数组，按题号顺序、不要遗漏、不要只挑几道，也不要抄写考试说明/注意事项；',
+  '4) 每道题必须包含完整题干和全部选项（选项装进 options：key 为 A/B/C/D），不要截断题干或选项；',
+  '5) 只输出 JSON，不要输出其他文字。',
 ].join('\n')
 
 /** 调视觉模型，从图片中提取题目（题干/题型/选项/答案/解析/知识点）。 */
@@ -91,7 +92,7 @@ export async function extractQuestionsFromImage(imageDataUrl, { signal } = {}) {
       },
     ],
     temperature: 0.1,
-    maxTokens: 3000,
+    maxTokens: 6000,
     signal,
     label: 'exam-extract',
   })

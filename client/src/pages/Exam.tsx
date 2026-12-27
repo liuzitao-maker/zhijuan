@@ -155,7 +155,9 @@ export default function Exam() {
         return next
       })
       setPreview('')
-      setToast(`识别出 ${created.length} 道题：请先核对/修改题目文字，再点「AI 剖析」或「举一反三」`)
+      setToast(
+        `从图片中识别出 ${created.length} 道题（图片里能看到几道就识别几道；整卷有多题请分张/裁剪上传）。请先核对下方「渲染预览」，再点「AI 剖析」或「举一反三」`,
+      )
     } catch (caught) {
       setError((caught as Error).message || '图片识别失败')
     } finally {
@@ -297,7 +299,9 @@ export default function Exam() {
       <div className="card card-pad" style={{ marginBottom: 16 }}>
         <h3 className="card-title">上传真题图片</h3>
         <p className="page-sub" style={{ marginTop: 0 }}>
-          支持拍照 / 截图（jpg、png、webp，≤10MB）。AI 只提取图片中实际可见的文字，<b>不会编造答案</b>；识别后你可以逐字修改，再交给 AI 剖析与举一反三。
+          支持拍照 / 截图（jpg、png、webp，≤10MB）。AI 只提取图片中实际可见的文字，<b>不会编造答案</b>；图片里没有答案/解析时对应字段会留空。
+          <br />
+          提示：<b>图片里能看到几道题，就识别几道</b>——一页题很多时请分张上传或裁剪出题目区域；识别后请对照「渲染预览」核对，再交给 AI 剖析与举一反三。
         </p>
         <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
         <div className="exam-upload">
@@ -362,6 +366,26 @@ export default function Exam() {
                   value={edit.stem}
                   onChange={(event) => editField(item.id, 'stem', event.target.value)}
                 />
+                <div className="exam-render">
+                  <div className="exam-label" style={{ marginTop: 0 }}>
+                    题目预览（公式已渲染 · 用来核对识别是否正确；上面是可编辑原文）
+                  </div>
+                  <div className="q-stem" style={{ marginTop: 4 }}>
+                    <RichText text={edit.stem || '（题干为空）'} />
+                  </div>
+                  {item.options?.length ? (
+                    <div className="options" style={{ marginTop: 6 }}>
+                      {item.options.map((option) => (
+                        <div className="option" key={option.key}>
+                          <span className="option-key">{option.key}</span>
+                          <span>
+                            <RichText text={option.text} />
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
                 <div className="exam-row">
                   <div>
                     <label className="exam-label">知识点（顿号 / 逗号分隔）</label>
@@ -390,12 +414,6 @@ export default function Exam() {
                   placeholder="可选：补充原题解析"
                   onChange={(event) => editField(item.id, 'explanation', event.target.value)}
                 />
-                {item.options?.length ? (
-                  <div className="list-meta">
-                    识别到的选项：{item.options.map((option) => `${option.key}. ${option.text}`).join('　')}
-                  </div>
-                ) : null}
-
                 <div className="exam-actions">
                   <button className="btn" onClick={() => handleSave(item)} disabled={Boolean(itemBusy)}>
                     {itemBusy === 'saving' ? '保存中…' : '保存修改'}

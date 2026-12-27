@@ -1325,6 +1325,31 @@ button {
   margin-top: 10px;
 }
 
+.exam-render {
+  margin-top: 8px;
+  padding: 10px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: #fbfbff;
+}
+
+.exam-render .options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.exam-render .option {
+  pointer-events: none;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.exam-render .q-stem {
+  font-size: 14px;
+  line-height: 1.8;
+}
+
 .exam-analysis {
   margin-top: 14px;
   padding: 14px 16px;
