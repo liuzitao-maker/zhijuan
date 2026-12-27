@@ -37,7 +37,13 @@ export default function Teacher() {
   const [papers, setPapers] = useState<PaperSummary[]>([])
   const [overview, setOverview] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<Filter>('pending')
+  const [filter, setFilter] = useState<Filter>(() => {
+    // 支持 /teacher?filter=all|pending|approved|rejected 直接打开某个分类（便于分享与截图）
+    const initial = new URLSearchParams(window.location.search).get('filter')
+    return initial === 'all' || initial === 'pending' || initial === 'approved' || initial === 'rejected'
+      ? (initial as Filter)
+      : 'pending'
+  })
   const [selected, setSelected] = useState<Paper | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [comment, setComment] = useState('')
