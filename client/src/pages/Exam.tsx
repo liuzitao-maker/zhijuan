@@ -95,6 +95,7 @@ export default function Exam() {
 
   const [edits, setEdits] = useState<Record<string, EditState>>({})
   const [busy, setBusy] = useState<Record<string, string>>({})
+  const [editing, setEditing] = useState<Record<string, boolean>>({})
 
   const [activePractice, setActivePractice] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<string, unknown>>({})
@@ -156,7 +157,7 @@ export default function Exam() {
       })
       setPreview('')
       setToast(
-        `从图片中识别出 ${created.length} 道题（图片里能看到几道就识别几道；整卷有多题请分张/裁剪上传）。请先核对下方「渲染预览」，再点「AI 剖析」或「举一反三」`,
+        `从图片中识别出 ${created.length} 道题（图片里能看到几道就识别几道；整卷有多题请分张/裁剪上传）。题目已按公式渲染显示，请对照原图核对，再点「AI 剖析」或「举一反三」`,
       )
     } catch (caught) {
       setError((caught as Error).message || '图片识别失败')
@@ -301,7 +302,7 @@ export default function Exam() {
         <p className="page-sub" style={{ marginTop: 0 }}>
           支持拍照 / 截图（jpg、png、webp，≤10MB）。AI 只提取图片中实际可见的文字，<b>不会编造答案</b>；图片里没有答案/解析时对应字段会留空。
           <br />
-          提示：<b>图片里能看到几道题，就识别几道</b>——一页题很多时请分张上传或裁剪出题目区域；识别后请对照「渲染预览」核对，再交给 AI 剖析与举一反三。
+          提示：<b>图片里能看到几道题，就识别几道</b>——一页题很多时请分张上传或裁剪出题目区域；识别后的题目会直接显示成<b>渲染好的公式（和原图一致）</b>，需要改文字时点「编辑识别文字」。
         </p>
         <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: 'none' }} />
         <div className="exam-upload">
@@ -359,33 +360,38 @@ export default function Exam() {
               </div>
 
               <div className="exam-doc">
-                <label className="exam-label">题目文字（从图片提取 · 可修改）</label>
-                <textarea
-                  className="answer-input"
-                  rows={3}
-                  value={edit.stem}
-                  onChange={(event) => editField(item.id, 'stem', event.target.value)}
-                />
-                <div className="exam-render">
-                  <div className="exam-label" style={{ marginTop: 0 }}>
-                    题目预览（公式已渲染 · 用来核对识别是否正确；上面是可编辑原文）
-                  </div>
-                  <div className="q-stem" style={{ marginTop: 4 }}>
-                    <RichText text={edit.stem || '（题干为空）'} />
-                  </div>
-                  {item.options?.length ? (
-                    <div className="options" style={{ marginTop: 6 }}>
-                      {item.options.map((option) => (
-                        <div className="option" key={option.key}>
-                          <span className="option-key">{option.key}</span>
-                          <span>
-                            <RichText text={option.text} />
-                          </span>
-                        </div>
-                      ))}
+                <label className="exam-label">题目文字（识别结果 · 公式已渲染，读起来和原图一样）</label>
+                {editing[item.id] ? (
+                  <>
+                    <div className="exam-label" style={{ marginTop: 0 }}>
+                      编辑识别原文（公式用 LaTeX 写在 $...$ 里；保存后自动按公式渲染）
                     </div>
-                  ) : null}
-                </div>
+                    <textarea
+                      className="answer-input"
+                      rows={3}
+                      value={edit.stem}
+                      onChange={(event) => editField(item.id, 'stem', event.target.value)}
+                    />
+                  </>
+                ) : (
+                  <div className="exam-render">
+                    <div className="q-stem" style={{ marginTop: 0 }}>
+                      <RichText text={item.stem || '（题干为空）'} />
+                    </div>
+                    {item.options?.length ? (
+                      <div className="options" style={{ marginTop: 6 }}>
+                        {item.options.map((option) => (
+                          <div className="option" key={option.key}>
+                            <span className="option-key">{option.key}</span>
+                            <span>
+                              <RichText text={option.text} />
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
                 <div className="exam-row">
                   <div>
                     <label className="exam-label">知识点（顿号 / 逗号分隔）</label>
@@ -415,9 +421,17 @@ export default function Exam() {
                   onChange={(event) => editField(item.id, 'explanation', event.target.value)}
                 />
                 <div className="exam-actions">
-                  <button className="btn" onClick={() => handleSave(item)} disabled={Boolean(itemBusy)}>
-                    {itemBusy === 'saving' ? '保存中…' : '保存修改'}
+                  <button
+                    className="btn"
+                    onClick={() => setEditing((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                  >
+                    {editing[item.id] ? '收起编辑' : '编辑识别文字'}
                   </button>
+                  {editing[item.id] ? (
+                    <button className="btn" onClick={() => handleSave(item)} disabled={Boolean(itemBusy)}>
+                      {itemBusy === 'saving' ? '保存中…' : '保存修改'}
+                    </button>
+                  ) : null}
                   <button className="btn" onClick={() => handleAnalyze(item)} disabled={Boolean(itemBusy) || uploading}>
                     {itemBusy === 'analyzing' ? 'AI 正在剖析…' : item.analysis ? '重新剖析' : 'AI 剖析这道题'}
                   </button>
