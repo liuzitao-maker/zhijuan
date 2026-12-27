@@ -11,6 +11,7 @@ const FILES = {
   papers: 'papers.json',
   attempts: 'attempts.json',
   mistakes: 'mistakes.json',
+  exam: 'exam.json',
 }
 
 let ready = false
@@ -152,6 +153,42 @@ export const store = {
   async saveMistakes(items) {
     await writeCollection('mistakes', items.slice(0, 800))
     return items
+  },
+
+  // ── 真题分析区 ──────────────────────────────────────────────────
+  async listExam() {
+    const items = await readCollection('exam')
+    return items.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  },
+
+  async getExam(id) {
+    const items = await readCollection('exam')
+    return items.find((item) => item.id === id) ?? null
+  },
+
+  /** 新增真题（追加到最前，上限 200 条）。 */
+  async addExamItems(newItems) {
+    const items = await readCollection('exam')
+    const next = [...newItems, ...items].slice(0, 200)
+    await writeCollection('exam', next)
+    return newItems
+  },
+
+  /** 更新一条真题（合并补丁），返回更新后的记录。 */
+  async updateExam(id, patch) {
+    const items = await readCollection('exam')
+    const target = items.find((item) => item.id === id)
+    if (!target) return null
+    Object.assign(target, patch)
+    await writeCollection('exam', items)
+    return target
+  },
+
+  async deleteExam(id) {
+    const items = await readCollection('exam')
+    const next = items.filter((item) => item.id !== id)
+    await writeCollection('exam', next)
+    return next.length !== items.length
   },
 
   async overview() {

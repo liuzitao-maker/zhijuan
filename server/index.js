@@ -14,12 +14,19 @@ import {
 } from './mistakes.js'
 import { buildVariantSpec, isVariantPassed } from './variant-policy.js'
 import { buildTeacherReview, canStudentAnswer, teacherStatusOf } from './teacher-policy.js'
+import {
+  analyzeExamQuestion,
+  buildExamVariantSpec,
+  extractQuestionsFromImage,
+  normalizeExamQuestion,
+} from './exam.js'
 import { runGenerationPipeline } from './pipeline.js'
 import { store } from './store.js'
 import { TYPE_LABELS, DIFFICULTY_LABELS } from './paper-schema.js'
 
 const app = express()
-app.use(express.json({ limit: '2mb' }))
+// 真题分析区需要上传图片（base64 data URL），放宽 JSON 体积上限
+app.use(express.json({ limit: '25mb' }))
 
 const VALID_TYPES = Object.keys(TYPE_LABELS)
 const VALID_DIFFICULTIES = Object.keys(DIFFICULTY_LABELS)
@@ -350,6 +357,166 @@ app.post('/api/mistakes/variants/submit', async (req, res) => {
   } catch (error) {
     console.error('[mistakes] variant submit failed:', error)
     res.status(500).json({ error: error?.message ?? '提交同类题失败' })
+  }
+})
+
+// ── 真题分析区（上传真题图片 → 提取文字 → AI 剖析 → 举一反三）──────────
+const EXAM_IMAGES_DIR = path.join(config.dataDir, 'exam-images')
+app.use('/api/exam-images', express.static(EXAM_IMAGES_DIR))
+
+app.get('/api/exam', async (req, res) => {
+  try {
+    res.json({ items: await store.listExam() })
+  } catch (error) {
+    res.status(500).json({ error: error?.message ?? '读取真题失败' })
+  }
+})
+
+app.post('/api/exam/extract', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(400).json({ error: '尚未配置 API Key，无法识别真题图片。', code: 'no_api_key' })
+  }
+  try {
+    const { imageDataUrl } = req.body ?? {}
+    const match = /^data:image\/(png|jpe?g|webp|gif);base64,(.+)$/i.exec(String(imageDataUrl ?? ''))
+    if (!match) return res.status(400).json({ error: '请上传图片文件（png / jpg / webp / gif）' })
+
+    const ext = match[1].toLowerCase().replace('jpeg', 'jpg')
+    const buffer = Buffer.from(match[2], 'base64')
+    if (buffer.length === 0) return res.status(400).json({ error: '图片内容为空' })
+    if (buffer.length > 12 * 1024 * 1024) {
+      return res.status(400).json({ error: '图片超过 12MB，请压缩或截图后再上传' })
+    }
+
+    await fs.promises.mkdir(EXAM_IMAGES_DIR, { recursive: true })
+    const imageName = `exam_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.${ext}`
+    await fs.promises.writeFile(path.join(EXAM_IMAGES_DIR, imageName), buffer)
+    const imageUrl = `/api/exam-images/${imageName}`
+
+    const { questions, usage, latencyMs } = await extractQuestionsFromImage(imageDataUrl)
+    if (questions.length === 0) {
+      return res.status(422).json({
+        error: '未能从图片中识别出题目文字。请换一张更清晰的图片，或只裁剪出题目区域后重试。',
+      })
+    }
+
+    const now = new Date().toISOString()
+    const items = questions.map((question) => ({
+      id: store.newId('exam'),
+      createdAt: now,
+      imageUrl,
+      ...question,
+      analysis: null,
+      variants: null,
+      source: 'image-upload',
+    }))
+    await store.addExamItems(items)
+    res.json({ items, imageUrl, usage, latencyMs })
+  } catch (error) {
+    console.error('[exam] extract failed:', error)
+    res.status(500).json({ error: error?.message ?? '图片识别失败，请重试' })
+  }
+})
+
+app.patch('/api/exam/:id', async (req, res) => {
+  try {
+    const existing = await store.getExam(req.params.id)
+    if (!existing) return res.status(404).json({ error: '真题不存在' })
+    const body = req.body ?? {}
+    const normalized = normalizeExamQuestion({
+      stem: body.stem ?? existing.stem,
+      type: body.type ?? existing.type,
+      options: body.options ?? existing.options,
+      answer: body.answer ?? existing.answer,
+      explanation: body.explanation ?? existing.explanation,
+      knowledgePoints: body.knowledgePoints ?? existing.knowledgePoints,
+      difficulty: body.difficulty ?? existing.difficulty,
+    })
+    if (normalized.stem.length < 4) return res.status(400).json({ error: '题干不能为空（至少 4 个字）' })
+    const updated = await store.updateExam(existing.id, normalized)
+    res.json({ item: updated })
+  } catch (error) {
+    res.status(500).json({ error: error?.message ?? '保存失败' })
+  }
+})
+
+app.delete('/api/exam/:id', async (req, res) => {
+  const removed = await store.deleteExam(req.params.id)
+  res.json({ removed })
+})
+
+app.post('/api/exam/:id/analyze', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(400).json({ error: '尚未配置 API Key，无法剖析真题。', code: 'no_api_key' })
+  }
+  try {
+    const item = await store.getExam(req.params.id)
+    if (!item) return res.status(404).json({ error: '真题不存在' })
+    if (String(item.stem ?? '').trim().length < 4) return res.status(400).json({ error: '题干为空，无法剖析' })
+    const { analysis, usage, latencyMs } = await analyzeExamQuestion(item)
+    const updated = await store.updateExam(item.id, { analysis: { ...analysis, usage, latencyMs } })
+    res.json({ item: updated })
+  } catch (error) {
+    console.error('[exam] analyze failed:', error)
+    res.status(500).json({ error: error?.message ?? '剖析失败，请重试' })
+  }
+})
+
+app.post('/api/exam/:id/variants', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(400).json({ error: '尚未配置 API Key，无法生成同类型题。', code: 'no_api_key' })
+  }
+  try {
+    const item = await store.getExam(req.params.id)
+    if (!item) return res.status(404).json({ error: '真题不存在' })
+    const force = Boolean(req.body?.force)
+    if (!force && item.variants?.questions?.length) {
+      return res.json({ item, cached: true })
+    }
+    const spec = buildExamVariantSpec(item)
+    const { paper, review, rounds } = await runGenerationPipeline(spec, { emit: () => {} })
+    const totalPoints = paper.questions.reduce((sum, question) => sum + question.points, 0)
+    const questions = paper.questions.map((question, index) => ({ ...question, id: `v${index + 1}` }))
+    const updated = await store.updateExam(item.id, {
+      variants: {
+        questions,
+        totalPoints,
+        reviewPassed: Boolean(review?.passed),
+        rounds: Number(rounds) || 1,
+        generatedAt: new Date().toISOString(),
+      },
+    })
+    res.json({ item: updated, cached: false })
+  } catch (error) {
+    console.error('[exam] variants failed:', error)
+    res.status(500).json({ error: error?.message ?? '生成同类型题失败，请重试' })
+  }
+})
+
+app.post('/api/exam/:id/variants/submit', async (req, res) => {
+  try {
+    const item = await store.getExam(req.params.id)
+    if (!item) return res.status(404).json({ error: '真题不存在' })
+    if (!item.variants?.questions?.length) return res.status(400).json({ error: '请先生成同类型题' })
+
+    const paper = {
+      title: `${item.knowledgePoints?.[0] ?? '真题'} · 举一反三练习`,
+      subject: '真题举一反三',
+      questions: item.variants.questions,
+    }
+    const answerList = Array.isArray(req.body?.answers) ? req.body.answers : []
+    const answerMap = new Map(answerList.map((answer) => [String(answer.questionId ?? ''), answer.answer ?? '']))
+
+    const objective = gradeObjective(paper, answerMap)
+    const subjective = await gradeSubjective(paper, answerMap, {})
+    const results = [...objective, ...subjective]
+    const totalPoints = paper.questions.reduce((sum, question) => sum + question.points, 0)
+    const score = Number(results.reduce((sum, result) => sum + result.score, 0).toFixed(1))
+    const accuracy = totalPoints ? Number(((score / totalPoints) * 100).toFixed(1)) : 0
+    res.json({ results, score, totalPoints, accuracy })
+  } catch (error) {
+    console.error('[exam] variants submit failed:', error)
+    res.status(500).json({ error: error?.message ?? '提交失败，请重试' })
   }
 })
 
