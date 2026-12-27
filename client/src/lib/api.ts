@@ -288,6 +288,91 @@ export const submitMistakePractice = (answers: Array<{ itemId: string; answer: u
     body: JSON.stringify({ answers }),
   })
 
+// ── 真题分析区 ──────────────────────────────────────────────────────
+export interface ExamAnalysis {
+  examPoints: string[]
+  ability: string
+  difficulty: string
+  thinkingSteps: string[]
+  commonMistakes: string[]
+  variantDirections: string[]
+  analyzedAt?: string
+  latencyMs?: number
+}
+
+export interface ExamVariants {
+  questions: Question[]
+  totalPoints: number
+  reviewPassed: boolean
+  rounds: number
+  generatedAt: string
+}
+
+export interface ExamItem {
+  id: string
+  createdAt: string
+  imageUrl: string
+  stem: string
+  type: 'single' | 'multiple' | 'fill' | 'short'
+  options: Option[]
+  answer: string | string[]
+  explanation: string
+  knowledgePoints: string[]
+  difficulty: string
+  analysis: ExamAnalysis | null
+  variants: ExamVariants | null
+}
+
+export interface ExamEditPatch {
+  stem?: string
+  answer?: string | string[]
+  explanation?: string
+  knowledgePoints?: string[]
+}
+
+export const listExam = () => request<{ items: ExamItem[] }>('/api/exam')
+
+export const extractExamFromImage = (imageDataUrl: string) =>
+  request<{ items: ExamItem[]; imageUrl: string; latencyMs?: number }>('/api/exam/extract', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ imageDataUrl }),
+  })
+
+export const updateExamItem = (id: string, patch: ExamEditPatch) =>
+  request<{ item: ExamItem }>(`/api/exam/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+
+export const deleteExamItem = (id: string) =>
+  request<{ removed: boolean }>(`/api/exam/${id}`, { method: 'DELETE' })
+
+export const analyzeExamItem = (id: string) =>
+  request<{ item: ExamItem }>(`/api/exam/${id}/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+
+export const generateExamVariants = (id: string, force = false) =>
+  request<{ item: ExamItem; cached: boolean }>(`/api/exam/${id}/variants`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ force }),
+  })
+
+export const submitExamVariants = (id: string, answers: Array<{ questionId: string; answer: unknown }>) =>
+  request<{ results: GradeResult[]; score: number; totalPoints: number; accuracy: number }>(
+    `/api/exam/${id}/variants/submit`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers }),
+    },
+  )
+
 /** 生成（或复用）某道错题的同知识点变式题 */
 export const generateVariants = (itemId: string, force = false) =>
   request<VariantResponse>('/api/mistakes/variants', {

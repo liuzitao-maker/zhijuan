@@ -1275,3 +1275,87 @@ button {
 .teacher-q:last-child {
   border-bottom: none;
 }
+
+/* ── 真题分析区 ────────────────────────────────────────── */
+
+.exam-upload {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.exam-preview {
+  max-height: 110px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.exam-thumb {
+  height: 58px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  object-fit: cover;
+}
+
+.exam-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.exam-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6a7088;
+  margin-top: 6px;
+}
+
+.exam-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.exam-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.exam-analysis {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #f7f4ec;
+  border: 1px solid #ece5d8;
+}
+
+.exam-h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #33384a;
+}
+
+.exam-cols {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.exam-list {
+  margin: 4px 0 0 18px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: #4b5070;
+}
+
+@media (max-width: 840px) {
+  .exam-row,
+  .exam-cols {
+    grid-template-columns: 1fr;
+  }
+}

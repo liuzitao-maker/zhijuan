@@ -5,6 +5,7 @@ import Home from './pages/Home'
 import Generate from './pages/Generate'
 import Library from './pages/Library'
 import Mistakes from './pages/Mistakes'
+import Exam from './pages/Exam'
 import PaperDetail from './pages/PaperDetail'
 import Report from './pages/Report'
 import Teacher from './pages/Teacher'
@@ -18,11 +19,13 @@ const STUDENT_NAV = [
   { to: '/generate', label: '新建试卷' },
   { to: '/library', label: '试卷库' },
   { to: '/mistakes', label: '错题本' },
+  { to: '/exam', label: '真题分析区' },
 ]
 
 const TEACHER_NAV = [
   { to: '/teacher', label: '审核台' },
   { to: '/library', label: '试卷库' },
+  { to: '/exam', label: '真题分析区' },
   { to: '/', label: '工作台', end: true },
 ]
 
@@ -129,6 +132,7 @@ export default function App() {
             <Route path="/generate" element={<Generate />} />
             <Route path="/library" element={<Library />} />
             <Route path="/mistakes" element={<Mistakes />} />
+            <Route path="/exam" element={<Exam />} />
             <Route path="/teacher" element={<Teacher />} />
             <Route path="/papers/:id" element={<PaperDetail />} />
             <Route path="/reports/:id" element={<Report />} />
